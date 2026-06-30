@@ -13,9 +13,32 @@ import microcontroller
 from microcontroller import watchdog as wdt
 from watchdog import WatchDogMode
 
-# Load WiFi credentials from settings.toml
-WIFI_SSID = os.getenv('WIFI_SSID')
-WIFI_PASSWORD = os.getenv('WIFI_PASSWORD')
+# Load WiFi credentials from settings.toml (primary + optional fallbacks).
+# Add WIFI_SSID_2/WIFI_PASSWORD_2, WIFI_SSID_3/... for more networks.
+WIFI_NETWORKS = []
+for _ssid_key, _pw_key in (
+    ('WIFI_SSID', 'WIFI_PASSWORD'),
+    ('WIFI_SSID_2', 'WIFI_PASSWORD_2'),
+    ('WIFI_SSID_3', 'WIFI_PASSWORD_3'),
+):
+    _ssid = os.getenv(_ssid_key)
+    if _ssid:
+        WIFI_NETWORKS.append((_ssid, os.getenv(_pw_key)))
+
+
+def connect_wifi():
+    """Try each configured network in order; return the SSID we connect to."""
+    last_error = None
+    for ssid, password in WIFI_NETWORKS:
+        try:
+            print(f"Connecting to WiFi: {ssid}...")
+            wifi.radio.connect(ssid, password)
+            print(f"Connected to {ssid}")
+            return ssid
+        except Exception as e:
+            last_error = e
+            print(f"Could not connect to {ssid}: {e}")
+    raise last_error if last_error else RuntimeError("No WiFi networks configured")
 TIDE_STATION = os.getenv('TIDE_STATION', '8726724')  # Default to St. Petersburg, FL
 
 # Handle TIMEZONE_OFFSET with error checking
@@ -149,10 +172,8 @@ class SimpleTideDisplay:
                 self.matrix2[0, 0] = self.matrix2.LED_YELLOW  # WiFi in progress
                 self.dump_display("boot: wifi connecting")
 
-            print("Connecting to WiFi...")
-            wifi.radio.connect(WIFI_SSID, WIFI_PASSWORD)
-            print(f"Connected to {WIFI_SSID}")
-            
+            connect_wifi()
+
             # Stage 2 done — WiFi connected
             if has_matrices:
                 self.matrix2[0, 0] = self.matrix2.LED_GREEN
@@ -204,13 +225,13 @@ class SimpleTideDisplay:
         for attempt in range(max_attempts):
             try:
                 print(f"WiFi reconnection attempt {attempt + 1}/{max_attempts}...")
-                wifi.radio.connect(WIFI_SSID, WIFI_PASSWORD)
+                connected_ssid = connect_wifi()
 
                 # Recreate the requests session with new socket pool
                 self.pool = socketpool.SocketPool(wifi.radio)
                 self.requests = adafruit_requests.Session(self.pool, ssl.create_default_context())
 
-                print(f"WiFi reconnected successfully to {WIFI_SSID}")
+                print(f"WiFi reconnected successfully to {connected_ssid}")
                 return True
                 
             except Exception as e:
@@ -857,7 +878,7 @@ class SimpleTideDisplay:
 def main():
     """Entry point for simple version"""
     # Check WiFi credentials
-    if not WIFI_SSID or not WIFI_PASSWORD:
+    if not WIFI_NETWORKS:
         print("ERROR: Please update WiFi credentials in settings.toml!")
         print("Add your WIFI_SSID and WIFI_PASSWORD to settings.toml")
         return

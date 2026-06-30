@@ -2,8 +2,12 @@
 # `settings.toml` is gitignored so your WiFi credentials never end up in a commit.
 
 # WiFi Configuration
+# The primary network is tried first. Add WIFI_SSID_2/WIFI_PASSWORD_2 (and
+# _3) for fallback networks — handy if the clock moves between locations.
 WIFI_SSID = "your_wifi_network"
 WIFI_PASSWORD = "your_wifi_password"
+#WIFI_SSID_2 = "your_other_network"
+#WIFI_PASSWORD_2 = "your_other_password"
 
 # Optional: NOAA Station Configuration
 # Station ID for St. Petersburg, FL (default). Find yours at
